@@ -4,4 +4,15 @@ __pycache__/
 build/
 dist/
 .pytest_cache/
+.venv/
+venv/
+
+# Local secrets: API keys, Kindle address, SMTP password.
+.env
+config/*
+!config/.gitkeep
+
+# Your books and converted output stay local.
+books/*
+!books/.gitkeep
 *.epub

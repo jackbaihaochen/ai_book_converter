@@ -38,7 +38,113 @@ Every conversion ends with a report — pages OCR'd, mean confidence, chapters f
 stripped, hyphens rejoined, validation result — so you know whether a book came out clean
 without opening it.
 
-## Install
+## Quick start with Docker (recommended on macOS)
+
+This is the easiest route: no Python setup, no installing Tesseract by hand. Builds natively
+on Apple Silicon and Intel.
+
+**1. Install Docker Desktop** — [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/).
+Open it once and wait for the whale icon in the menu bar to stop animating. Check it works:
+
+```bash
+docker --version
+```
+
+**2. Get the code**
+
+```bash
+git clone https://github.com/jackbaihaochen/ai_book_converter.git
+cd ai_book_converter
+```
+
+**3. Build the image** — a few minutes the first time, seconds afterwards:
+
+```bash
+docker compose build
+```
+
+**4. Start it**
+
+```bash
+docker compose up -d
+```
+
+**5. Open [http://localhost:8000](http://localhost:8000)** and drag a book onto the page. When
+it finishes you get a report and a **Download EPUB** button.
+
+That's the whole loop. To stop it: `docker compose down`.
+
+### Getting the EPUB onto your Kindle
+
+Easiest first time: download the EPUB from the web UI, then email it to your `@kindle.com`
+address yourself, or use Amazon's Send to Kindle app.
+
+To have bookconv send it for you, create the config once:
+
+```bash
+docker compose run --rm bookconv config --init
+```
+
+That writes `config/config.toml` in this folder. Open it in any editor and fill in your Kindle
+address and SMTP details — for Gmail you need an
+[app password](https://myaccount.google.com/apppasswords), not your normal password:
+
+```toml
+[kindle]
+address = "yourname@kindle.com"
+from_address = "you@gmail.com"
+smtp_host = "smtp.gmail.com"
+smtp_port = 587
+smtp_user = "you@gmail.com"
+smtp_password = "your-16-char-app-password"
+```
+
+Then restart (`docker compose restart`) and a **Send to Kindle** button appears in the UI.
+
+> Amazon only accepts documents from addresses on your *Approved Personal Document E-mail
+> List* — add `from_address` there under Amazon → Manage Your Content and Devices →
+> Preferences, or the mail is silently discarded.
+
+### Using the command line in Docker
+
+Anything you drop in the `books/` folder appears inside the container at `/books`:
+
+```bash
+cp ~/Downloads/some-book.pdf books/
+
+docker compose run --rm bookconv info some-book.pdf
+docker compose run --rm bookconv convert some-book.pdf --send
+docker compose run --rm bookconv fetch "communist manifesto" --send
+```
+
+The converted `.epub` lands back in `books/` on your Mac.
+
+### Optional settings
+
+Copy `.env.example` to `.env` and uncomment what you want:
+
+```bash
+cp .env.example .env
+```
+
+- **API keys** (`MISTRAL_API_KEY` and friends) — optional, only to improve OCR on bad scans.
+  Take effect on restart.
+- **`TESSERACT_LANGS`** — extra OCR languages, e.g. `deu fra chi-sim`. Baked into the image, so
+  run `docker compose build` again after changing it, then pass `--lang deu` when converting.
+- **`INSTALL_CALIBRE=true`** — needed for MOBI/AZW3 input. Adds ~500 MB; rebuild after setting.
+- **`BOOKCONV_PORT`** — if something else already uses port 8000.
+
+### If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `Cannot connect to the Docker daemon` | Docker Desktop isn't running — open it and wait for the menu-bar icon to settle. |
+| Port 8000 already in use | Set `BOOKCONV_PORT=8001` in `.env`, then `docker compose up -d`. |
+| Page won't load | `docker compose logs bookconv` shows why. |
+| Permission errors on `books/` or `config/` (Linux only) | `sudo chown -R 1000:1000 books config`. Not needed on macOS. |
+| Changed `.env` and nothing happened | `docker compose up -d` again; for `TESSERACT_LANGS` or `INSTALL_CALIBRE`, rebuild. |
+
+## Install without Docker
 
 ```bash
 pip install -e '.[all]'
