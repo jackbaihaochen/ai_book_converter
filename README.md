@@ -40,8 +40,15 @@ without opening it.
 
 ## Quick start with Docker (recommended on macOS)
 
-This is the easiest route: no Python setup, no installing Tesseract by hand. Builds natively
-on Apple Silicon and Intel.
+This is the easiest route: no Python setup, no installing Tesseract by hand.
+
+**Apple Silicon (M1–M4) builds natively.** The base image is multi-arch, every Python
+dependency ships an `aarch64` wheel or is pure Python, and Tesseract comes from Debian's arm64
+packages — nothing compiles from source.
+
+> Don't add `platform: linux/amd64` to `docker-compose.yml`. It's a common reflex when a build
+> misbehaves, but here it forces the whole container through Rosetta emulation, and OCR — the
+> slowest part of the job — takes the brunt of it. The native build is the fast one.
 
 **1. Install Docker Desktop** — [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/).
 Open it once and wait for the whale icon in the menu bar to stop animating. Check it works:
