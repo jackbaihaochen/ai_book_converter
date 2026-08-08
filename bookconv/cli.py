@@ -207,6 +207,123 @@ def meta(
 
 
 @app.command()
+def fetch(
+    query: str = typer.Argument(
+        ..., help="Title/author to search for, or a Project Gutenberg ID."
+    ),
+    output: Path = typer.Option(None, "--output", "-o", help="Output .epub path."),
+    convert_it: bool = typer.Option(
+        True, "--convert/--no-convert", help="Convert the download to EPUB."
+    ),
+    send: bool = typer.Option(False, "--send", help="Email the result to your Kindle."),
+    pick: int = typer.Option(
+        0, "--pick", help="Choose the Nth search result (1-based) without prompting."
+    ),
+) -> None:
+    """Find and download a public-domain book from Project Gutenberg.
+
+    Everything on Gutenberg is public domain and free to redistribute.
+    """
+    from .meta import gutenberg
+
+    cfg = config_module.load()
+
+    if query.strip().isdigit():
+        book = gutenberg.get(int(query.strip()))
+        if book is None:
+            console.print(f"[red]no Gutenberg book with id[/red] {query}")
+            raise typer.Exit(1)
+        chosen = book
+    else:
+        try:
+            results = gutenberg.search(query)
+        except Exception as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(1) from exc
+
+        if not results:
+            console.print("[yellow]nothing found[/yellow]")
+            raise typer.Exit(1)
+
+        table = Table(title=f"Project Gutenberg: {query}", title_justify="left")
+        table.add_column("#", style="dim", width=3)
+        table.add_column("title")
+        table.add_column("author")
+        table.add_column("id", style="dim")
+        for index, item in enumerate(results, start=1):
+            table.add_row(str(index), item.title, item.author_string, str(item.id))
+        console.print(table)
+
+        if pick:
+            index = pick
+        elif len(results) == 1:
+            index = 1
+        else:
+            index = typer.prompt("which one? (number)", type=int, default=1)
+
+        if not 1 <= index <= len(results):
+            console.print("[red]no such result[/red]")
+            raise typer.Exit(1)
+        chosen = results[index - 1]
+
+    console.print(f"downloading [bold]{chosen.title}[/bold] …")
+    directory = Path(output).parent if output else Path.cwd()
+    try:
+        downloaded = gutenberg.download(chosen, directory)
+    except Exception as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    console.print(f"saved [bold]{downloaded}[/bold]")
+
+    if not convert_it:
+        return
+
+    target = output or downloaded.with_suffix(".epub")
+    if downloaded.resolve() == Path(target).resolve():
+        target = downloaded.with_name(downloaded.stem + "-converted.epub")
+
+    options = pipeline.Options(
+        lookup=False,  # Gutenberg's own metadata is already correct
+        title=chosen.title,
+        author=chosen.authors[0] if chosen.authors else "",
+    )
+
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TextColumn("{task.percentage:>3.0f}%"),
+        console=console,
+    ) as progress_bar:
+        task = progress_bar.add_task("starting", total=100)
+
+        def report_progress(message: str, fraction: float) -> None:
+            progress_bar.update(task, description=message, completed=fraction * 100)
+
+        try:
+            result = pipeline.convert(downloaded, target, options, cfg, report_progress)
+        except Exception as exc:
+            progress_bar.stop()
+            console.print(f"[red]conversion failed:[/red] {exc}")
+            raise typer.Exit(1) from exc
+
+    console.print()
+    _print_report(result.document.report, result.output)
+
+    if send:
+        from .deliver import kindle_mail
+
+        ok, reason = cfg.can_send_to_kindle()
+        if not ok:
+            console.print(f"[red]cannot send:[/red] {reason}")
+            raise typer.Exit(1)
+        console.print(f"sending to {cfg.kindle_address} …")
+        kindle_mail.send(result.output, cfg)
+        console.print("[green]sent[/green]")
+
+
+@app.command()
 def ui(
     port: int = typer.Option(8000, "--port", "-p", help="Port to listen on."),
     host: str = typer.Option("127.0.0.1", "--host", help="Address to bind."),

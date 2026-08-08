@@ -87,6 +87,21 @@ bookconv meta "Frankenstein" --author "Mary Shelley"
 bookconv ui                         # drag-and-drop page at http://127.0.0.1:8000
 ```
 
+### Getting public-domain books
+
+`bookconv fetch` searches Project Gutenberg, downloads, converts and optionally sends — the
+whole way from a title to a book on your Kindle:
+
+```bash
+bookconv fetch "communist manifesto"        # search, pick from the list, convert
+bookconv fetch 61 --send                    # straight to a Gutenberg ID, then to your Kindle
+bookconv fetch "moby dick" --pick 1 --no-convert
+```
+
+Everything on Gutenberg is public domain and free to redistribute. Their licence header and
+footer are stripped automatically, and chapter headings in plain-text editions are detected so
+you still get a working table of contents.
+
 Run `bookconv info` first on anything large — it tells you whether OCR will run, which is the
 difference between ten seconds and ten minutes.
 

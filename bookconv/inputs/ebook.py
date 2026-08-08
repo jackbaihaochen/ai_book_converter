@@ -247,15 +247,76 @@ def load_plain_text(path: Path) -> tuple[list[Chapter], Metadata]:
         title = soup.title.string.strip() if soup.title and soup.title.string else path.stem
         return [Chapter(title=title, blocks=blocks)], Metadata(title=title, source="html")
 
+    from ..meta import gutenberg
+    from ..text.structure import blocks_to_chapters
+
+    metadata = Metadata(title=path.stem, source="filename")
+
+    # Project Gutenberg files carry a licence header and footer. Left in, each
+    # becomes a chapter of legal text bracketing the book.
+    if gutenberg.BOILERPLATE_START in raw:
+        title, author = _gutenberg_header_metadata(raw)
+        if title:
+            metadata.title = title
+        if author:
+            metadata.authors = [author]
+        metadata.source = "gutenberg"
+        raw = gutenberg.strip_boilerplate(raw)
+
+    blocks = _plain_text_blocks(raw)
+    chapters = blocks_to_chapters(blocks, fallback_title=metadata.title)
+    return chapters or [Chapter(title=metadata.title, blocks=blocks)], metadata
+
+
+def _gutenberg_header_metadata(raw: str) -> tuple[str, str]:
+    """Read Title/Author out of Gutenberg's header block."""
+    title = author = ""
+    for line in raw[:4000].splitlines():
+        lowered = line.lower()
+        if not title and lowered.startswith("title:"):
+            title = line.split(":", 1)[1].strip()
+        elif not author and lowered.startswith("author:"):
+            author = line.split(":", 1)[1].strip()
+        if title and author:
+            break
+    return title, author
+
+
+#: A heading is a short line standing alone between blank lines.
+_MAX_PLAIN_HEADING_CHARS = 70
+
+
+def _plain_text_blocks(raw: str) -> list[Block]:
+    """Split plain text into paragraphs, promoting standalone lines to headings.
+
+    Plain text carries no font information, so a heading can only be
+    recognized by shape: a short line, alone in its paragraph, that either
+    matches a chapter pattern or is set in capitals.
+    """
+    import re
+
+    from ..text.structure import _looks_like_chapter_title
+
     blocks: list[Block] = []
-    for paragraph in raw.split("\n\n"):
-        text = " ".join(paragraph.split())
+
+    for chunk in re.split(r"\n\s*\n", raw):
+        lines = [line.strip() for line in chunk.splitlines() if line.strip()]
+        if not lines:
+            continue
+
+        if len(lines) == 1:
+            text = lines[0]
+            is_short = len(text) <= _MAX_PLAIN_HEADING_CHARS
+            capitalized = text.isupper() and len(text) > 2
+            if is_short and (_looks_like_chapter_title(text) or capitalized):
+                blocks.append(Block(kind=BlockKind.HEADING, text=text, level=1))
+                continue
+
+        text = " ".join(" ".join(lines).split())
         if text:
             blocks.append(Block(kind=BlockKind.PARAGRAPH, text=text))
 
-    return [Chapter(title=path.stem, blocks=blocks)], Metadata(
-        title=path.stem, source="filename"
-    )
+    return blocks
 
 
 def make_workdir() -> Path:
