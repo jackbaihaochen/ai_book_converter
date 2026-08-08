@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>bookconv</title>
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --panel: #ffffff;
+    --ink: #23211d;
+    --muted: #6d675e;
+    --line: #e2ddd3;
+    --accent: #7a5c2e;
+    --accent-soft: #f2ece0;
+    --ok: #2f6b3f;
+    --warn: #9a6a12;
+    --err: #99342c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161513;
+      --panel: #201e1b;
+      --ink: #ece7dd;
+      --muted: #a49c8f;
+      --line: #35322d;
+      --accent: #d3ab6a;
+      --accent-soft: #2b2721;
+      --ok: #7fb98c;
+      --warn: #d7ab5c;
+      --err: #e08b81;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2.5rem 1.25rem 4rem;
+    background: var(--bg); color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 .2rem; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 1.75rem; font-size: .92rem; }
+
+  #drop {
+    border: 1.5px dashed var(--line); border-radius: 12px;
+    background: var(--panel); padding: 2.75rem 1.5rem; text-align: center;
+    cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  #drop strong { display: block; font-size: 1.05rem; margin-bottom: .3rem; }
+  #drop span { color: var(--muted); font-size: .88rem; }
+  #file { display: none; }
+
+  .opts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: .85rem; margin: 1.25rem 0;
+  }
+  label { display: block; font-size: .78rem; color: var(--muted); margin-bottom: .3rem; }
+  input, select {
+    width: 100%; padding: .5rem .6rem; font: inherit; font-size: .9rem;
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 7px;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+  button {
+    font: inherit; font-weight: 600; padding: .62rem 1.15rem;
+    background: var(--accent); color: var(--bg);
+    border: 0; border-radius: 7px; cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+
+  #panel { display: none; margin-top: 1.5rem; }
+  .bar { height: 7px; background: var(--accent-soft); border-radius: 4px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  #status { font-size: .88rem; color: var(--muted); margin-top: .55rem; min-height: 1.3em; }
+
+  table { border-collapse: collapse; width: 100%; margin-top: 1.25rem; font-size: .9rem; }
+  td { padding: .4rem .1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { color: var(--muted); width: 42%; }
+  .msg { margin-top: 1rem; font-size: .9rem; }
+  .warn { color: var(--warn); }
+  .err { color: var(--err); }
+  .ok { color: var(--ok); }
+  .actions { display: flex; gap: .6rem; margin-top: 1.25rem; flex-wrap: wrap; }
+  footer { margin-top: 2.5rem; color: var(--muted); font-size: .8rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>bookconv</h1>
+  <p class="sub">Drop a book file to get a Kindle-ready EPUB. Scanned pages are read with OCR.</p>
+
+  <div id="drop">
+    <strong>Drop a file here</strong>
+    <span>PDF, EPUB, MOBI, AZW3, FB2, DJVU, CBZ, TXT &middot; or click to choose</span>
+  </div>
+  <input type="file" id="file"/>
+
+  <div class="opts">
+    <div>
+      <label for="ocr">OCR backend</label>
+      <select id="ocr">
+        <option value="auto">auto</option>
+        <option value="tesseract">tesseract (local)</option>
+        <option value="mistral">mistral</option>
+        <option value="claude">claude</option>
+        <option value="gemini">gemini</option>
+        <option value="none">none</option>
+      </select>
+    </div>
+    <div>
+      <label for="lang">OCR language</label>
+      <input id="lang" value="eng"/>
+    </div>
+    <div>
+      <label for="dpi">Scan DPI</label>
+      <input id="dpi" type="number" value="300" min="150" max="600" step="50"/>
+    </div>
+    <div>
+      <label for="title">Title (optional)</label>
+      <input id="title" placeholder="auto"/>
+    </div>
+    <div>
+      <label for="author">Author (optional)</label>
+      <input id="author" placeholder="auto"/>
+    </div>
+    <div>
+      <label for="lookup">Metadata lookup</label>
+      <select id="lookup">
+        <option value="true">on</option>
+        <option value="false">off</option>
+      </select>
+    </div>
+  </div>
+
+  <button id="go" disabled>Convert</button>
+
+  <section id="panel">
+    <div class="bar"><div id="fill"></div></div>
+    <div id="status"></div>
+    <div id="result"></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const go = document.getElementById('go');
+const panel = document.getElementById('panel');
+const fill = document.getElementById('fill');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+const foot = document.getElementById('foot');
+
+let chosen = null;
+let canSend = false;
+
+fetch('/api/status').then(r => r.json()).then(s => {
+  canSend = s.can_send;
+  document.getElementById('lang').value = s.default_lang || 'eng';
+  document.getElementById('dpi').value = s.default_dpi || 300;
+  foot.textContent = s.can_send
+    ? 'Send to Kindle is configured for ' + s.kindle_address
+    : 'Send to Kindle not configured — run: bookconv config --init';
+}).catch(() => {});
+
+function choose(f) {
+  chosen = f;
+  go.disabled = !f;
+  if (f) {
+    drop.querySelector('strong').textContent = f.name;
+    drop.querySelector('span').textContent = (f.size / 1048576).toFixed(1) + ' MB';
+  }
+}
+
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => choose(e.target.files[0]));
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => {
+  e.preventDefault(); drop.classList.add('over');
+}));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => {
+  e.preventDefault(); drop.classList.remove('over');
+}));
+drop.addEventListener('drop', e => {
+  if (e.dataTransfer.files.length) choose(e.dataTransfer.files[0]);
+});
+
+const LABELS = {
+  source: 'source', pages: 'pages', ocr_pages: 'pages OCR’d',
+  ocr_backend: 'OCR backend', ocr_confidence: 'OCR confidence',
+  chapters: 'chapters', words: 'words', images: 'images',
+  headers_stripped: 'headers/footers removed',
+  hyphens_joined: 'hyphenated words rejoined',
+  toc_source: 'table of contents', metadata_source: 'metadata',
+  validation: 'validation'
+};
+
+function renderReport(r, jobId) {
+  const rows = Object.keys(LABELS)
+    .filter(k => r[k] !== null && r[k] !== undefined && r[k] !== '' && r[k] !== 0)
+    .map(k => {
+      let v = r[k];
+      if (k === 'ocr_confidence') v = v + '%';
+      if (k === 'words') v = v.toLocaleString();
+      return '<tr><td>' + LABELS[k] + '</td><td>' + String(v) + '</td></tr>';
+    }).join('');
+
+  const warnings = (r.warnings || [])
+    .map(w => '<div class="msg warn">! ' + w + '</div>').join('');
+
+  resultEl.innerHTML = '<table>' + rows + '</table>' + warnings +
+    '<div class="actions">' +
+      '<button id="dl">Download EPUB</button>' +
+      (canSend ? '<button id="snd" class="ghost">Send to Kindle</button>' : '') +
+    '</div><div id="sendmsg"></div>';
+
+  document.getElementById('dl').onclick = () => {
+    window.location = '/api/download/' + jobId;
+  };
+  const snd = document.getElementById('snd');
+  if (snd) snd.onclick = async () => {
+    snd.disabled = true;
+    const msg = document.getElementById('sendmsg');
+    msg.className = 'msg';
+    msg.textContent = 'sending…';
+    const res = await fetch('/api/send/' + jobId, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok) {
+      msg.className = 'msg ok';
+      msg.textContent = 'Sent to ' + data.sent + '.';
+    } else {
+      msg.className = 'msg err';
+      msg.textContent = data.error || 'send failed';
+      snd.disabled = false;
+    }
+  };
+}
+
+go.addEventListener('click', async () => {
+  if (!chosen) return;
+  go.disabled = true;
+  panel.style.display = 'block';
+  resultEl.innerHTML = '';
+  fill.style.width = '0';
+  statusEl.className = '';
+  statusEl.textContent = 'uploading…';
+
+  const body = new FormData();
+  body.append('file', chosen);
+  ['ocr','lang','dpi','title','author','lookup'].forEach(id => {
+    body.append(id, document.getElementById(id).value);
+  });
+
+  let jobId;
+  try {
+    const res = await fetch('/api/convert', { method: 'POST', body });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'upload failed');
+    jobId = data.job;
+  } catch (err) {
+    statusEl.className = 'err';
+    statusEl.textContent = err.message;
+    go.disabled = false;
+    return;
+  }
+
+  const events = new EventSource('/api/events/' + jobId);
+  events.onmessage = e => {
+    const ev = JSON.parse(e.data);
+    if (ev.type === 'progress') {
+      fill.style.width = (ev.fraction * 100).toFixed(0) + '%';
+      statusEl.textContent = ev.message;
+    } else if (ev.type === 'done') {
+      fill.style.width = '100%';
+      statusEl.textContent = 'done';
+      renderReport(ev.report, jobId);
+      events.close();
+      go.disabled = false;
+    } else if (ev.type === 'error') {
+      statusEl.className = 'err';
+      statusEl.textContent = ev.message;
+      events.close();
+      go.disabled = false;
+    }
+  };
+  events.onerror = () => {
+    events.close();
+    go.disabled = false;
+  };
+});
+</script>
+</body>
+</html>

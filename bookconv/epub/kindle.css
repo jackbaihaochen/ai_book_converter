@@ -1,0 +1,111 @@
+/* Deliberately conservative styling.
+ *
+ * Amazon re-converts an uploaded EPUB into its own format, and the converter
+ * is unforgiving: absolute font sizes fight the reader's font-size control,
+ * floats and absolute positioning are silently dropped or mangled, and
+ * oversized images get rescaled unpredictably. Everything here is relative,
+ * and anything the Kindle handles better on its own is left alone.
+ */
+
+body {
+    margin: 0;
+    padding: 0;
+    text-align: justify;
+    widows: 2;
+    orphans: 2;
+}
+
+h1, h2, h3 {
+    text-align: left;
+    font-weight: bold;
+    text-indent: 0;
+    margin: 1em 0 0.75em 0;
+    page-break-after: avoid;
+    -webkit-hyphens: none;
+    hyphens: none;
+}
+
+h1 {
+    font-size: 1.6em;
+    page-break-before: always;
+    margin-top: 2em;
+}
+
+h2 { font-size: 1.3em; }
+h3 { font-size: 1.1em; }
+
+/* Print convention: indent every paragraph, no blank line between them. The
+ * first paragraph after a heading or break is flush left. */
+p {
+    margin: 0;
+    text-indent: 1.2em;
+    line-height: 1.4;
+}
+
+h1 + p, h2 + p, h3 + p,
+p.first, blockquote + p, .image + p {
+    text-indent: 0;
+}
+
+blockquote {
+    margin: 1em 1.5em;
+    font-size: 0.95em;
+}
+
+blockquote p { text-indent: 0; margin-bottom: 0.5em; }
+
+.image {
+    margin: 1em 0;
+    text-align: center;
+    text-indent: 0;
+    page-break-inside: avoid;
+}
+
+.image img {
+    max-width: 100%;
+    height: auto;
+}
+
+.cover {
+    margin: 0;
+    padding: 0;
+    text-align: center;
+    text-indent: 0;
+}
+
+.cover img {
+    max-width: 100%;
+    height: auto;
+}
+
+ul, ol { margin: 0.75em 0 0.75em 1.5em; }
+li { margin-bottom: 0.35em; text-indent: 0; }
+
+.footnote {
+    font-size: 0.85em;
+    text-indent: 0;
+    margin: 0.5em 0;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid currentColor;
+    margin: 1.5em 20%;
+}
+
+.titlepage {
+    text-align: center;
+    text-indent: 0;
+    margin-top: 25%;
+}
+
+.titlepage h1 {
+    page-break-before: avoid;
+    font-size: 1.8em;
+    text-align: center;
+}
+
+.titlepage .author {
+    font-size: 1.2em;
+    margin-top: 1.5em;
+}
