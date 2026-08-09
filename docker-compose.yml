@@ -1,0 +1,25 @@
+services:
+  bookconv:
+    build:
+      context: .
+      args:
+        # Add Tesseract language packs for non-English books, e.g.
+        # TESSERACT_LANGS: "deu fra spa chi-sim jpn"
+        TESSERACT_LANGS: "${TESSERACT_LANGS:-}"
+        # Set to "true" for MOBI/AZW3 input (adds ~500 MB to the image).
+        INSTALL_CALIBRE: "${INSTALL_CALIBRE:-false}"
+    image: bookconv:latest
+    ports:
+      - "${BOOKCONV_PORT:-8000}:8000"
+    volumes:
+      # Drop books here; converted EPUBs land here too when you use the CLI.
+      - ./books:/books
+      # Kindle address, SMTP credentials and API keys, editable from the host.
+      - ./config:/home/app/.config/bookconv
+    environment:
+      # Optional — only to improve OCR on poor scans. Read from your shell or
+      # from a .env file next to this compose file; unset ones stay unset.
+      MISTRAL_API_KEY: "${MISTRAL_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      GOOGLE_API_KEY: "${GOOGLE_API_KEY:-}"
+    restart: unless-stopped
